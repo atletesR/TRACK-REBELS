@@ -1,0 +1,24 @@
+# Environment and credentials
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencies and build output
+frontend/node_modules/
+frontend/dist/
+backend/target/
+**/coverage/
+
+# Local logs and uploads
+*.log
+backend/uploads/
+uploads/
+
+# Editor and operating-system files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

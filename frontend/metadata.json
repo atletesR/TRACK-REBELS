@@ -1,0 +1,6 @@
+{
+  "name": "TRACK REBELS",
+  "description": "Plataforma de alto rendimiento para atletas, eventos deportivos, entrenadores y comunidades fitness con diseño Hydrogen Adaptation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
