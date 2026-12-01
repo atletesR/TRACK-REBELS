@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
@@ -21,23 +22,30 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 public class SupabaseStorageClient {
 
     private final String supabaseUrl;
-    private final String serviceKey;
-    private final RestClient restClient = RestClient.create();
+    private final String storageApiKey;
+    private final RestClient restClient;
 
+    @Autowired
     public SupabaseStorageClient(
             @Value("${supabase.auth.url:}") String supabaseUrl,
-            @Value("${supabase.storage.service-key:}") String serviceKey) {
+            @Value("${supabase.storage.api-key:}") String storageApiKey) {
+        this(supabaseUrl, storageApiKey, RestClient.create());
+    }
+
+    SupabaseStorageClient(String supabaseUrl, String storageApiKey, RestClient restClient) {
         this.supabaseUrl = supabaseUrl;
-        this.serviceKey = serviceKey;
+        this.storageApiKey = storageApiKey;
+        this.restClient = restClient;
     }
 
     public void save(String bucket, String path, byte[] contents, String contentType) {
         requireConfiguration(bucket);
         try {
-            restClient.post()
+            RestClient.RequestBodySpec request = restClient.post()
                     .uri(objectUri(bucket, path))
-                    .header("apikey", serviceKey)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceKey)
+                    .header("apikey", storageApiKey);
+            addLegacyAuthorization(request);
+            request
                     .header("x-upsert", "false")
                     .contentType(MediaType.parseMediaType(contentType))
                     .body(contents)
@@ -52,10 +60,11 @@ public class SupabaseStorageClient {
     public Resource load(String bucket, String path) {
         requireConfiguration(bucket);
         try {
-            SignedUrlResponse response = restClient.post()
+            RestClient.RequestBodySpec request = restClient.post()
                     .uri(signedUrlUri(bucket, path))
-                    .header("apikey", serviceKey)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + serviceKey)
+                    .header("apikey", storageApiKey);
+            addLegacyAuthorization(request);
+            SignedUrlResponse response = request
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Map.of("expiresIn", 60))
                     .retrieve()
@@ -109,9 +118,15 @@ public class SupabaseStorageClient {
     }
 
     private void requireConfiguration(String bucket) {
-        if (supabaseUrl.isBlank() || serviceKey.isBlank() || bucket == null || bucket.isBlank()) {
+        if (supabaseUrl.isBlank() || storageApiKey.isBlank() || bucket == null || bucket.isBlank()) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Configura Supabase Storage privado para los archivos");
+        }
+    }
+
+    private void addLegacyAuthorization(RestClient.RequestBodySpec request) {
+        if (!storageApiKey.startsWith("sb_secret_")) {
+            request.header(HttpHeaders.AUTHORIZATION, "Bearer " + storageApiKey);
         }
     }
 
