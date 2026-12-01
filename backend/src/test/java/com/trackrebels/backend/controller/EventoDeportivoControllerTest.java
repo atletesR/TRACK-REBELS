@@ -15,6 +15,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.trackrebels.backend.service.EventoDeportivoService;
+import com.trackrebels.backend.service.LocalAppFileStorage;
 
 class EventoDeportivoControllerTest {
 
@@ -48,6 +49,7 @@ class EventoDeportivoControllerTest {
     }
 
     private EventoDeportivoController controller() {
-        return new EventoDeportivoController(mock(EventoDeportivoService.class), temporaryDirectory.toString());
+        return new EventoDeportivoController(
+                mock(EventoDeportivoService.class), new LocalAppFileStorage(temporaryDirectory.toString()));
     }
 }

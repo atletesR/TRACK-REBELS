@@ -4,10 +4,11 @@ La configuración prepara Vercel para el frontend y Render para el backend; Supa
 
 ## Antes de empezar
 
-1. Publica el proyecto en un repositorio GitHub. Este directorio de trabajo no tiene Git inicializado.
+1. El proyecto ya está conectado al repositorio GitHub `atletesR/TRACK-REBELS`.
 2. En Supabase crea un bucket **privado** llamado `coach-evidence`, con límite de 10 MB y tipos permitidos `image/jpeg`, `image/png` y `application/pdf`.
-3. En el SQL Editor de Supabase ejecuta `backend/src/main/resources/db/migration/V4__coach_applications.sql`.
-4. Ten a mano la URL y la clave pública de Supabase, sus datos de conexión a PostgreSQL y el correo de cada administrador. Configura la URL del sitio y la URL de redirección de autenticación con el subdominio de Vercel.
+3. En Supabase crea otro bucket **privado** llamado `app-uploads`, con límite de 30 MB y tipos permitidos `image/jpeg`, `image/png`, `image/gif`, `image/webp`, `video/mp4`, `video/webm` y `video/quicktime`.
+4. En el SQL Editor de Supabase ejecuta `backend/src/main/resources/db/migration/V4__coach_applications.sql`.
+5. Ten a mano la URL y la clave pública de Supabase, sus datos de conexión a PostgreSQL y el correo de cada administrador. Configura la URL del sitio y la URL de redirección de autenticación con el subdominio de Vercel.
 
 ## Despliegue inicial
 
@@ -22,29 +23,42 @@ Los nombres de ejemplo pueden estar ocupados. Si cambias el subdominio, actualiz
 
 Guías oficiales: [Blueprints de Render](https://render.com/docs/blueprint-spec), [configuración de Vercel](https://vercel.com/docs/project-configuration/vercel-json) y [descargas privadas de Supabase Storage](https://supabase.com/docs/guides/storage/serving/downloads).
 
+## Desplegar el backend en Vercel
+
+Vercel ofrece el runtime de contenedores en beta. El backend usa el `Dockerfile` de `backend/` y necesita un proyecto Vercel independiente del frontend:
+
+1. Importa el mismo repositorio como otro proyecto en Vercel y establece **Root Directory** en `backend`. El `vercel.json` de esa carpeta selecciona el runtime Container.
+2. Configura las variables del backend indicadas abajo, usando `SPRING_PROFILES_ACTIVE=supabase`, `SUPABASE_UPLOADS_BUCKET=app-uploads` y `APP_FRONTEND_URL` con el origen real del frontend.
+3. Cuando la URL del proyecto Vercel esté disponible, actualiza `VITE_API_BASE_URL` del proyecto frontend con esa URL y vuelve a desplegar el frontend.
+4. Comprueba `https://<proyecto-backend>.vercel.app/health`. Los documentos, imágenes y adjuntos se guardan en buckets privados de Supabase, no en el disco efímero del contenedor.
+
+Vercel Container está en beta y tiene límites y precios propios; revisa la documentación vigente antes de producción.
+
 ## Variables de entorno
 
 | Servicio | Variable | Valor |
 |---|---|---|
-| Vercel | `VITE_API_BASE_URL` | URL HTTPS de Render, sin `/` final |
+| Vercel frontend | `VITE_API_BASE_URL` | URL HTTPS del backend (Render o Vercel), sin `/` final |
 | Vercel | `VITE_SUPABASE_URL` | URL del proyecto Supabase |
 | Vercel | `VITE_SUPABASE_ANON_KEY` | Clave pública `publishable`/`anon` |
-| Render | `SPRING_PROFILES_ACTIVE` | `supabase` (ya definido en `render.yaml`) |
-| Render | `SUPABASE_DB_URL` | URL JDBC PostgreSQL con TLS; usa el pooler de sesión si la conexión directa no es accesible |
-| Render | `SUPABASE_DB_USERNAME`, `SUPABASE_DB_PASSWORD` | Credenciales PostgreSQL de Supabase |
-| Render | `SUPABASE_URL` | URL del proyecto Supabase |
-| Render | `SUPABASE_AUTH_ISSUER` | `https://<ref>.supabase.co/auth/v1` |
-| Render | `SUPABASE_JWKS_URL` | `https://<ref>.supabase.co/auth/v1/.well-known/jwks.json` |
-| Render | `SUPABASE_PUBLISHABLE_KEY` | Clave pública de Supabase |
-| Render | `SUPABASE_SERVICE_ROLE_KEY` | Clave JWT `service_role` de servidor; solo en Render |
-| Render | `SUPABASE_STORAGE_BUCKET` | `coach-evidence` |
-| Render | `APP_FRONTEND_URL` | Origen exacto de Vercel |
-| Render | `ADMIN_ACCOUNT_EMAILS` | Correos separados por coma de las cuentas administradoras |
+| Render / Vercel backend | `SPRING_PROFILES_ACTIVE` | `supabase` (ya definido en `render.yaml`) |
+| Render / Vercel backend | `SUPABASE_DB_URL` | URL JDBC PostgreSQL con TLS; usa el pooler de sesión si la conexión directa no es accesible |
+| Render / Vercel backend | `SUPABASE_DB_USERNAME`, `SUPABASE_DB_PASSWORD` | Credenciales PostgreSQL de Supabase |
+| Render / Vercel backend | `SUPABASE_URL` | URL del proyecto Supabase |
+| Render / Vercel backend | `SUPABASE_AUTH_ISSUER` | `https://<ref>.supabase.co/auth/v1` |
+| Render / Vercel backend | `SUPABASE_JWKS_URL` | `https://<ref>.supabase.co/auth/v1/.well-known/jwks.json` |
+| Render / Vercel backend | `SUPABASE_PUBLISHABLE_KEY` | Clave pública de Supabase |
+| Render / Vercel backend | `SUPABASE_SERVICE_ROLE_KEY` | Clave secreta de servidor; solo en backend |
+| Render / Vercel backend | `SUPABASE_STORAGE_BUCKET` | `coach-evidence` |
+| Render / Vercel backend | `SUPABASE_UPLOADS_BUCKET` | `app-uploads` |
+| Render / Vercel backend | `APP_FRONTEND_URL` | Origen exacto de Vercel |
+| Render / Vercel backend | `ADMIN_ACCOUNT_EMAILS` | Correos separados por coma de las cuentas administradoras |
+| Vercel backend | `PORT` | `80` (puerto del contenedor) |
 
-Render también solicita las variables de Mercado Pago del Blueprint. Si no activas pagos, déjalas vacías; para aceptar pagos, configura credenciales y webhook antes de habilitarlos.
+Render también solicita las variables de Mercado Pago del Blueprint; en Vercel backend son opcionales. Si no activas pagos, déjalas vacías; para aceptar pagos, configura credenciales y webhook antes de habilitarlos.
 
 ## Límites del plan gratuito
 
-- Render Free duerme tras un periodo sin tráfico y puede tardar en responder al primer acceso. El filesystem local no es persistente; los documentos de acreditación se guardan en el bucket privado de Supabase.
+- Render Free duerme tras un periodo sin tráfico y puede tardar en responder al primer acceso. El filesystem local no es persistente; los archivos se guardan en buckets privados de Supabase.
 - Supabase Free puede pausar proyectos inactivos y tiene límites de uso. Revisa los límites vigentes antes de lanzar a usuarios.
-- No pongas la clave `SUPABASE_SERVICE_ROLE_KEY` en Vercel, en `frontend/.env*` ni en el repositorio.
+- No pongas la clave `SUPABASE_SERVICE_ROLE_KEY` en el proyecto Vercel del frontend, en `frontend/.env*` ni en el repositorio.

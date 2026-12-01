@@ -27,6 +27,8 @@ services:
         sync: false
       - key: SUPABASE_STORAGE_BUCKET
         value: coach-evidence
+      - key: SUPABASE_UPLOADS_BUCKET
+        value: app-uploads
       - key: APP_FRONTEND_URL
         sync: false
       - key: ADMIN_ACCOUNT_EMAILS

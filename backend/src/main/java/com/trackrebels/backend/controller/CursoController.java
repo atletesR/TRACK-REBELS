@@ -1,7 +1,6 @@
 package com.trackrebels.backend.controller;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -10,9 +9,7 @@ import java.util.UUID;
 
 import org.springframework.security.core.Authentication;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -38,6 +35,7 @@ import com.trackrebels.backend.repository.EntrenadorRepository;
 import com.trackrebels.backend.repository.InscripcionCursoRepository;
 import com.trackrebels.backend.repository.MensajeCursoRepository;
 import com.trackrebels.backend.repository.UserRepository;
+import com.trackrebels.backend.service.AppFileStorage;
 import com.trackrebels.backend.service.MercadoPagoService;
 import com.trackrebels.backend.service.SessionUserService;
 
@@ -56,13 +54,13 @@ public class CursoController {
     private final UserRepository userRepository;
     private final SessionUserService sessionUserService;
     private final MercadoPagoService mercadoPagoService;
-    private final Path uploadRoot;
+    private final AppFileStorage fileStorage;
 
     public CursoController(CursoRepository courseRepository, EntrenadorRepository coachRepository,
             InscripcionCursoRepository enrollmentRepository, MensajeCursoRepository messageRepository,
             UserRepository userRepository, SessionUserService sessionUserService,
             MercadoPagoService mercadoPagoService,
-            @Value("${uploads.directory:uploads}") String uploadDirectory) {
+            AppFileStorage fileStorage) {
         this.courseRepository = courseRepository;
         this.coachRepository = coachRepository;
         this.enrollmentRepository = enrollmentRepository;
@@ -70,7 +68,7 @@ public class CursoController {
         this.userRepository = userRepository;
         this.sessionUserService = sessionUserService;
         this.mercadoPagoService = mercadoPagoService;
-        this.uploadRoot = Path.of(uploadDirectory).toAbsolutePath().normalize();
+        this.fileStorage = fileStorage;
     }
 
     @GetMapping("/courses")
@@ -168,19 +166,11 @@ public class CursoController {
         if (message.getAttachmentPath() == null || message.getAttachmentType() == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Este mensaje no contiene un archivo");
         }
-        try {
-            Path file = uploadRoot.resolve(message.getAttachmentPath()).normalize();
-            if (!file.startsWith(uploadRoot) || !Files.exists(file)) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Archivo no encontrado");
-            }
-            Resource resource = new UrlResource(file.toUri());
-            return ResponseEntity.ok()
-                    .contentType(MediaType.parseMediaType(message.getAttachmentType()))
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + message.getAttachmentName() + "\"")
-                    .body(resource);
-        } catch (IOException exception) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo leer el archivo");
-        }
+        Resource resource = fileStorage.load(message.getAttachmentPath());
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(message.getAttachmentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + message.getAttachmentName() + "\"")
+                .body(resource);
     }
 
     private void saveAttachment(MultipartFile file, MensajeCurso message) {
@@ -195,10 +185,9 @@ public class CursoController {
                 .getFileName().toString();
         originalName = originalName.replaceAll("[\\r\\n\"\\\\]", "_");
         String suffix = originalName.contains(".") ? originalName.substring(originalName.lastIndexOf('.')) : "";
-        String storedName = UUID.randomUUID() + suffix.replaceAll("[^A-Za-z0-9.]", "");
+        String storedName = "course-attachments/" + UUID.randomUUID() + suffix.replaceAll("[^A-Za-z0-9.]", "");
         try {
-            Files.createDirectories(uploadRoot);
-            Files.copy(file.getInputStream(), uploadRoot.resolve(storedName));
+            fileStorage.save(storedName, file.getBytes(), contentType.toLowerCase());
             message.setAttachmentName(originalName);
             message.setAttachmentType(contentType.toLowerCase());
             message.setAttachmentPath(storedName);

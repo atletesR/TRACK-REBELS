@@ -2,17 +2,13 @@ package com.trackrebels.backend.controller;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -29,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.trackrebels.backend.entity.EventoDeportivo;
+import com.trackrebels.backend.service.AppFileStorage;
 import com.trackrebels.backend.service.EventoDeportivoService;
 import com.trackrebels.backend.service.ServicioCrud;
 
@@ -42,12 +39,11 @@ public class EventoDeportivoController extends AdminControladorCrud<EventoDeport
             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|gif|webp)");
 
     private final EventoDeportivoService servicio;
-    private final Path eventImageDirectory;
+    private final AppFileStorage fileStorage;
 
-    public EventoDeportivoController(EventoDeportivoService servicio,
-            @Value("${uploads.directory:uploads}") String uploadDirectory) {
+    public EventoDeportivoController(EventoDeportivoService servicio, AppFileStorage fileStorage) {
         this.servicio = servicio;
-        this.eventImageDirectory = Path.of(uploadDirectory).toAbsolutePath().normalize().resolve("event-images");
+        this.fileStorage = fileStorage;
     }
 
     @Override
@@ -64,16 +60,12 @@ public class EventoDeportivoController extends AdminControladorCrud<EventoDeport
         if (file.getSize() > MAX_IMAGE_BYTES) {
             throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "La imagen debe pesar hasta 10 MB");
         }
-
         String extension = validatedImageExtension(file);
         String fileName = UUID.randomUUID() + "." + extension;
         try {
-            Files.createDirectories(eventImageDirectory);
-            try (InputStream input = file.getInputStream()) {
-                Files.copy(input, eventImageDirectory.resolve(fileName));
-            }
+            fileStorage.save("event-images/" + fileName, file.getBytes(), file.getContentType());
         } catch (IOException exception) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo guardar la imagen");
+            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo leer la imagen", exception);
         }
         return Map.of("url", "/api/eventos/imagenes/" + fileName);
     }
@@ -83,11 +75,6 @@ public class EventoDeportivoController extends AdminControladorCrud<EventoDeport
         if (!STORED_IMAGE_NAME.matcher(fileName).matches()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Imagen no encontrada");
         }
-        Path imagePath = eventImageDirectory.resolve(fileName).normalize();
-        if (!imagePath.startsWith(eventImageDirectory) || !Files.isRegularFile(imagePath)) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Imagen no encontrada");
-        }
-
         String mediaType = switch (fileName.substring(fileName.lastIndexOf('.') + 1)) {
             case "jpg" -> "image/jpeg";
             case "png" -> "image/png";
@@ -95,16 +82,12 @@ public class EventoDeportivoController extends AdminControladorCrud<EventoDeport
             case "webp" -> "image/webp";
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Imagen no encontrada");
         };
-        try {
-            Resource resource = new UrlResource(imagePath.toUri());
-            return ResponseEntity.ok()
-                    .contentType(MediaType.parseMediaType(mediaType))
-                    .header("X-Content-Type-Options", "nosniff")
-                    .cacheControl(CacheControl.maxAge(365, TimeUnit.DAYS).cachePublic().immutable())
-                    .body(resource);
-        } catch (IOException exception) {
-            throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "No se pudo leer la imagen");
-        }
+        Resource resource = fileStorage.load("event-images/" + fileName);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(mediaType))
+                .header("X-Content-Type-Options", "nosniff")
+                .cacheControl(CacheControl.maxAge(365, TimeUnit.DAYS).cachePublic().immutable())
+                .body(resource);
     }
 
     private static String validatedImageExtension(MultipartFile file) {
